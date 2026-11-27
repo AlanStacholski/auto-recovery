@@ -1,4 +1,4 @@
-$container = "chaos_target"
+$container = "ar-chaos-target"
 
 Write-Host " Iniciando Caos Inteligente..."
 

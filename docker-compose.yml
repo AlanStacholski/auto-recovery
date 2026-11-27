@@ -1,29 +1,70 @@
-version: '3.8'
+# Stack isolada do projeto auto-recovery: nome de projeto, rede e portas próprias.
+# Portas definidas em .env (faixa 18xxx).
+name: auto-recovery
 
 services:
   app:
     build: .
-    container_name: chaos_target
+    container_name: ar-chaos-target
     ports:
-      - "8000:8000"
-    restart: always  # O AUTO-RECOVERY
+      - "${AR_APP_PORT:-18000}:8000"
+    init: true       # PID 1 = tini: permite simular crash real do processo
+    restart: always  # O AUTO-RECOVERY (pode ser ligado/desligado pelo painel)
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
       interval: 5s
       timeout: 2s
       retries: 3
       start_period: 5s
+    networks: [ar-net]
 
   prometheus:
     image: prom/prometheus
+    container_name: ar-prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
     volumes:
-      - ./prometheus.yml:/etc/prometheus/prometheus.yml
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ar-prometheus-data:/prometheus
     ports:
-      - "9090:9090"
+      - "${AR_PROMETHEUS_PORT:-19090}:9090"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks: [ar-net]
 
   grafana:
     image: grafana/grafana
+    container_name: ar-grafana
     ports:
-      - "3000:3000"
+      - "${AR_GRAFANA_PORT:-13000}:3000"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - ar-grafana-data:/var/lib/grafana
     environment:
       - GF_SECURITY_ADMIN_PASSWORD=admin
+      # permite embutir o Grafana no painel de controle (laboratório local)
+      - GF_SECURITY_ALLOW_EMBEDDING=true
+      - GF_AUTH_ANONYMOUS_ENABLED=true
+      - GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer
+    networks: [ar-net]
+
+  # Simulador oficial do vCenter (govmomi vcsim) — laboratório para o driver VMware.
+  # VMs simuladas: DC0_H0_VM0, DC0_H0_VM1, DC0_C0_RP0_VM0...
+  vcsim:
+    image: vmware/vcsim
+    container_name: ar-vcsim
+    command: ["-l", "0.0.0.0:8989"]
+    ports:
+      - "${AR_VCSIM_PORT:-18989}:8989"
+    networks: [ar-net]
+
+networks:
+  ar-net:
+    name: auto-recovery-net
+
+volumes:
+  ar-prometheus-data:
+    name: auto-recovery-prometheus-data
+  ar-grafana-data:
+    name: auto-recovery-grafana-data

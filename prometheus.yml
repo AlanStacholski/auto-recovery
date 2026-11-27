@@ -5,3 +5,8 @@ scrape_configs:
   - job_name: 'chaos_app'
     static_configs:
       - targets: ['app:8000']
+
+  # Painel de controle (roda no Windows host) — métricas de caos de todos os alvos
+  - job_name: 'chaos_controller'
+    static_configs:
+      - targets: ['host.docker.internal:18080']

@@ -56,8 +56,8 @@ docker-compose up -d --build
 
 ### 2. Configure Observability
 
-1. Access Grafana at `http://localhost:3000` (admin/admin).
-2. Add the Data Source: `http://prometheus:9090`.
+1. Access Grafana at `http://localhost:13000` (admin/admin).
+2. The Prometheus data source and dashboard are provisioned automatically.
 3. Import the Dashboard or create a panel with the query: `up{job="chaos_app"}`.
 
 ### 3. Start the Chaos
@@ -110,3 +110,55 @@ During chaos engineering test execution, the following metrics were observed on 
 
 **Author:** [Alan J Stacholski Júnior]
 *Project developed to demonstrate SRE and DevOps competencies.*
+
+---
+
+## 🎛️ Painel de Controle Multi-Alvo (v2)
+
+Um painel web (`http://localhost:18080`) centraliza o caos e o controle de **vários tipos de alvo** com a mesma interface, com o Grafana embutido.
+
+| Função | Docker | Linux (systemd via WSL/SSH) | VMware (vSphere API) | Hyper-V (PowerShell) |
+|---|---|---|---|---|
+| Iniciar | `docker start` | `systemctl start` | PowerOn | `Start-VM` |
+| Parar | `docker stop` | `systemctl stop` | ShutdownGuest → PowerOff | `Stop-VM` |
+| Reiniciar | `docker restart` | `systemctl restart` | ResetVM | `Restart-VM` |
+| Pausar / Retomar | `pause/unpause` | `SIGSTOP/SIGCONT` | Suspend / PowerOn | `Suspend-VM/Resume-VM` |
+| Derrubar (falha) | crash do processo | `SIGKILL` | PowerOff (cabo puxado) | `Stop-VM -TurnOff` |
+| Reinício automático | restart policy | `Restart=always/no` | watchdog do motor | watchdog do motor |
+
+> VMware e Hyper-V não religam sozinhos uma VM desligada (HA age em falha de host; `AutomaticStartAction` só no boot). Por isso o motor faz papel de **watchdog**: religa VMs caídas, mas respeita VMs paradas manualmente no painel.
+
+O driver VMware é testado contra o **vcsim** (simulador oficial do vCenter, incluso no `docker-compose`). O driver Hyper-V tem testes em `tests/` (`pytest`) e exige Windows Pro/Server para uso real.
+
+Também é possível pausar/retomar o caos globalmente ou por alvo, e usar **dry-run**. O motor só ataca alvos saudáveis e mede o tempo até a recuperação (`chaos_recovery_seconds`), exportado para o Prometheus.
+
+> Descoberta: no Docker atual, `docker kill` é tratado como parada **manual** e o restart policy não age. Para simular um crash real, o painel mata o processo de dentro do container (com `init: true`).
+
+### Análises e relatórios
+- **Análises:** gráficos interativos (tempo de recuperação por incidente, MTTR, disponibilidade e falhas ao longo do tempo) com filtro de período de 15 min a 30 dias e tooltips. Gráficos em SVG puro, sem dependências, com paleta categórica validada para daltonismo.
+- **Relatórios:** PDF executivo (`reportlab`) e planilha Excel (`openpyxl`) com gráficos nativos, abas de incidentes e eventos.
+- **Histórico:** incidentes e eventos são gravados em SQLite (`data/auto-recovery.db`), então as métricas sobrevivem a reinícios do painel.
+- API: `GET /api/history?range=1h`, `GET /api/report.pdf?range=24h`, `GET /api/report.xlsx?range=7d`.
+
+### Testes
+```powershell
+.\.venv\Scripts\python -m pytest -q tests
+```
+
+### Isolamento
+O projeto roda numa stack Docker própria (`name: auto-recovery`, rede `auto-recovery-net`, containers `ar-*`) com portas exclusivas definidas em `.env`:
+
+| Serviço | Porta |
+|---|---|
+| Painel de controle | 18080 |
+| App alvo (Docker) | 18000 |
+| Alvo Linux (WSL) | 18001 |
+| Grafana | 13000 |
+| Prometheus | 19090 |
+| vcsim (VMware) | 18989 |
+
+### Rodar
+```powershell
+.\start.ps1
+```
+Alvos ficam em `controller/config.yaml`. Novos drivers (Windows/WinRM, VMware, Hyper-V, Proxmox) entram em `controller/targets/`.

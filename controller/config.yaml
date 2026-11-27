@@ -1,0 +1,41 @@
+# Inventário de alvos. O caos global começa PAUSADO; ligue pelo painel.
+dry_run: false
+grafana_url: http://localhost:13000
+
+defaults:
+  interval_seconds: 30          # intervalo entre ataques (+ jitter aleatório)
+  recovery_timeout_seconds: 90  # tempo máximo esperando o alvo voltar
+
+targets:
+  - name: docker-app
+    type: docker
+    container: ar-chaos-target
+    health_url: http://localhost:18000/health
+    chaos: true
+
+  - name: wsl-ubuntu-app
+    type: linux
+    transport: wsl              # para servidor real: transport: ssh, host: 10.0.0.5, user: root
+    distro: Ubuntu
+    service: chaos-linux-app
+    health_url: http://localhost:18001/health
+    chaos: true
+
+  # VMware (vCenter/ESXi). Aqui apontando para o simulador vcsim do docker-compose.
+  # Credenciais via variáveis de ambiente VMWARE_USER / VMWARE_PASSWORD.
+  - name: vmware-vm0
+    type: vmware
+    server: localhost
+    port: 18989
+    insecure: true              # só laboratório: aceita certificado autoassinado
+    vm: DC0_H0_VM0
+    auto_restart: true          # watchdog do motor
+    chaos: true
+
+  # Hyper-V (exige Windows Pro/Server com Hyper-V). Descomente e ajuste:
+  # - name: hyperv-web01
+  #   type: hyperv
+  #   vm: WEB01
+  #   host: HV-HOST01           # omita para o host local
+  #   health_url: http://web01.lab/health
+  #   chaos: true

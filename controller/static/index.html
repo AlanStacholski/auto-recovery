@@ -1,0 +1,555 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Resilience Console</title>
+<style>
+:root{
+  --bg:#0b0e13; --surface:#11151c; --surface-2:#161b24; --line:#1f2632; --line-2:#2a3342;
+  --text:#e6eaf0; --text-2:#aab3c2; --muted:#748096;
+  --accent:#4f8cff; --accent-2:#2f6fe6;
+  --ok:#34c27a; --warn:#e3a53c; --err:#ef5f5f; --paused:#9d8cff; --idle:#5b6578;
+  --radius:8px;
+  --font:"Inter","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
+  --mono:"JetBrains Mono","Cascadia Mono",Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:13.5px/1.5 var(--font);
+     -webkit-font-smoothing:antialiased;display:grid;grid-template-columns:232px 1fr}
+svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+/* ---------- sidebar ---------- */
+aside{background:var(--surface);border-right:1px solid var(--line);display:flex;flex-direction:column;
+      padding:18px 12px;position:sticky;top:0;height:100vh;align-self:start}
+table.auto{table-layout:auto;min-width:0}
+.brand{display:flex;align-items:center;gap:10px;padding:2px 8px 20px}
+.brand-mark{width:28px;height:28px;border-radius:7px;background:linear-gradient(135deg,var(--accent),#7a5cff);
+            display:grid;place-items:center;color:#fff}
+.brand-mark svg{width:16px;height:16px}
+.brand b{font-size:14px;font-weight:600;letter-spacing:-.01em;display:block}
+.brand small{color:var(--muted);font-size:11.5px}
+.nav-label{font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;
+           padding:14px 10px 6px}
+nav a{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:6px;color:var(--text-2);
+      text-decoration:none;cursor:pointer;font-weight:500}
+nav a:hover{background:var(--surface-2);color:var(--text)}
+nav a.active{background:#1a2333;color:var(--text)}
+nav a.active svg{color:var(--accent)}
+nav a .count{margin-left:auto;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.aside-foot{margin-top:auto;padding:12px 10px 0;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
+.aside-foot .row{display:flex;justify-content:space-between;padding:3px 0}
+.aside-foot .row span:last-child{color:var(--text-2)}
+
+/* ---------- topbar ---------- */
+.main{min-width:0;display:flex;flex-direction:column}
+.topbar{height:60px;display:flex;align-items:center;gap:14px;padding:0 28px;border-bottom:1px solid var(--line);
+        position:sticky;top:0;background:rgba(11,14,19,.92);backdrop-filter:blur(8px);z-index:10}
+.topbar h1{font-size:15px;font-weight:600;margin:0;letter-spacing:-.01em}
+.spacer{flex:1}
+.status-chip{display:inline-flex;align-items:center;gap:7px;height:26px;padding:0 10px;border-radius:99px;
+             border:1px solid var(--line-2);font-size:12px;color:var(--text-2);font-weight:500}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--idle);flex:none}
+.dot.live{background:var(--err);box-shadow:0 0 0 3px rgba(239,95,95,.18);animation:pulse 1.6s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 5px rgba(239,95,95,.05)}}
+
+.btn{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 12px;border-radius:6px;
+     border:1px solid var(--line-2);background:var(--surface-2);color:var(--text);font:500 13px var(--font);
+     cursor:pointer;text-decoration:none;white-space:nowrap}
+.btn:hover{border-color:#3a4558;background:#1b2230}
+.btn.primary{background:var(--accent-2);border-color:var(--accent);color:#fff}
+.btn.primary:hover{background:var(--accent)}
+.btn.warn{background:#2a2112;border-color:#5c4518;color:#f3c77a}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+
+.icon-btn{width:28px;height:28px;display:inline-grid;place-items:center;border-radius:6px;border:1px solid transparent;
+          background:transparent;color:var(--text-2);cursor:pointer;padding:0}
+.icon-btn:hover:not(:disabled){background:var(--surface-2);border-color:var(--line-2);color:var(--text)}
+.icon-btn:disabled{opacity:.28;cursor:not-allowed}
+.icon-btn.danger:hover:not(:disabled){color:var(--err);border-color:#4a2427;background:#221416}
+
+.switch{position:relative;width:32px;height:18px;border-radius:99px;background:#2a3240;border:0;padding:0;cursor:pointer;flex:none}
+.switch::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#cfd6e2;transition:transform .15s}
+.switch.on{background:var(--accent-2)}
+.switch.on::after{transform:translateX(14px);background:#fff}
+.inline{display:inline-flex;align-items:center;gap:8px;color:var(--text-2);font-size:12.5px}
+
+/* ---------- content ---------- */
+.content{padding:24px 28px 40px;max-width:1440px;width:100%}
+.view{display:none}.view.active{display:block}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:26px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px}
+.kpi .label{font-size:12px;color:var(--muted);font-weight:500}
+.kpi .value{font-size:24px;font-weight:600;letter-spacing:-.02em;margin-top:4px;font-variant-numeric:tabular-nums}
+.kpi .value small{font-size:13px;color:var(--muted);font-weight:500;margin-left:3px}
+.kpi .sub{font-size:12px;color:var(--muted);margin-top:2px}
+
+.section{margin-bottom:26px}
+.section-head{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.section-head h2{font-size:13px;font-weight:600;margin:0}
+.section-head .meta{font-size:12px;color:var(--muted)}
+.section-head svg{color:var(--muted)}
+
+.table-wrap{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);overflow:auto}
+table{width:100%;border-collapse:collapse;min-width:1060px;table-layout:fixed}
+td.name{overflow:hidden;text-overflow:ellipsis}
+th{font-size:11.5px;font-weight:600;color:var(--muted);text-align:left;padding:9px 14px;border-bottom:1px solid var(--line);
+   background:var(--surface);white-space:nowrap;text-transform:uppercase;letter-spacing:.04em}
+td{padding:11px 14px;border-bottom:1px solid var(--line);vertical-align:middle;white-space:nowrap}
+tr:last-child td{border-bottom:0}
+tbody tr:hover td{background:#131924}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.name b{font-weight:600;display:block}
+.name small{color:var(--muted);font-size:12px;font-family:var(--mono)}
+.state{display:inline-flex;align-items:center;gap:7px;font-weight:500}
+.state .dot{width:8px;height:8px}
+.health{font-size:12px;padding:2px 8px;border-radius:4px;font-weight:500}
+.health.ok{background:rgba(52,194,122,.12);color:var(--ok)}
+.health.bad{background:rgba(239,95,95,.12);color:var(--err)}
+.tag{font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);
+     border:1px solid var(--line-2);border-radius:4px;padding:1px 5px;margin-left:6px}
+.actions{display:flex;gap:2px;align-items:center;justify-content:flex-end}
+.actions .sep{width:1px;height:18px;background:var(--line-2);margin:0 6px}
+.inject{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:6px;font:500 12.5px var(--font);
+        border:1px solid #4a2427;background:#1a1012;color:#f3a3a3;cursor:pointer}
+.inject:hover:not(:disabled){background:#2a1518;color:#ffc2c2}
+.inject:disabled{opacity:.3;cursor:not-allowed}
+.muted{color:var(--muted)}
+.fail{color:var(--err);font-weight:600}
+
+/* events */
+.events{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius)}
+.ev{display:grid;grid-template-columns:72px 10px 170px 1fr;gap:12px;align-items:center;padding:8px 16px;
+    border-bottom:1px solid var(--line);font-size:13px}
+.ev:last-child{border-bottom:0}
+.ev time{font-family:var(--mono);font-size:12px;color:var(--muted)}
+.ev .src{color:var(--text-2);font-family:var(--mono);font-size:12px;overflow:hidden;text-overflow:ellipsis}
+.lvl-info{background:var(--idle)}.lvl-ok{background:var(--ok)}.lvl-warn{background:var(--warn)}.lvl-error{background:var(--err)}
+.filters{display:flex;gap:6px;margin-left:auto}
+.filters button{height:26px;padding:0 10px;border-radius:99px;border:1px solid var(--line-2);background:transparent;
+                color:var(--text-2);font:500 12px var(--font);cursor:pointer}
+.filters button.on{background:#1a2333;border-color:var(--accent-2);color:var(--text)}
+.empty{padding:28px;text-align:center;color:var(--muted)}
+
+/* grafana */
+.grafana{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+.grafana iframe{display:block;width:100%;height:calc(100vh - 170px);min-height:600px;border:0}
+
+/* charts */
+.charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:26px}
+.charts.three{grid-template-columns:2fr 1fr}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px;min-width:0}
+.card-head{display:flex;align-items:baseline;gap:10px;margin-bottom:12px}
+.card-head h3{font-size:13px;font-weight:600;margin:0}
+.card-head .meta{font-size:12px;color:var(--muted)}
+.card-head .spacer{flex:1}
+.span2{grid-column:1/-1}
+svg.viz{display:block;font-family:var(--font)}
+svg.viz .grid{stroke:#1c2330;stroke-width:1}
+svg.viz .axis{stroke:#2e3747;stroke-width:1}
+svg.viz .tick{fill:var(--muted);font-size:10.5px;font-variant-numeric:tabular-nums}
+svg.viz .lab{fill:var(--text-2);font-size:12px}
+svg.viz .val{fill:var(--text);font-size:11.5px;font-weight:500;font-variant-numeric:tabular-nums}
+svg.viz .line{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+svg.viz .dotm{stroke:var(--surface);stroke-width:2}
+svg.viz .cross{stroke:#4a5568;stroke-width:1;stroke-dasharray:3 3}
+svg.viz .ring{fill:none;stroke-width:2}
+svg.viz .bar{transition:opacity .12s}
+svg.viz:hover .bar{opacity:.85}
+.viz-empty{height:160px;display:grid;place-items:center;color:var(--muted);font-size:12.5px;
+           border:1px dashed var(--line-2);border-radius:6px}
+.viz-legend{display:flex;flex-wrap:wrap;gap:14px;margin-top:10px;font-size:12px;color:var(--text-2)}
+.viz-legend span{display:inline-flex;align-items:center;gap:6px}
+.viz-legend i,.viz-tip i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.viz-tip{position:fixed;z-index:60;display:none;pointer-events:none;background:#0f141c;border:1px solid var(--line-2);
+         border-radius:8px;padding:9px 11px;font-size:12px;min-width:170px;box-shadow:0 8px 24px rgba(0,0,0,.45)}
+.viz-tip .tt-h{display:flex;align-items:center;gap:7px;font-weight:600;margin-bottom:6px;color:var(--text)}
+.viz-tip .tt-r{display:flex;justify-content:space-between;gap:16px;color:var(--muted);line-height:1.7}
+.viz-tip .tt-r b{color:var(--text);font-weight:500;font-variant-numeric:tabular-nums}
+.seg{display:inline-flex;background:var(--surface);border:1px solid var(--line-2);border-radius:7px;padding:2px}
+.seg button{height:26px;padding:0 11px;border:0;border-radius:5px;background:transparent;color:var(--text-2);
+            font:500 12.5px var(--font);cursor:pointer}
+.seg button.on{background:#1f2a3d;color:var(--text)}
+.toolbar{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+.toolbar .meta{font-size:12px;color:var(--muted)}
+
+/* reports */
+.report-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:24px}
+.report{display:flex;gap:16px;align-items:flex-start}
+.report .ficon{width:44px;height:52px;border-radius:6px;display:grid;place-items:center;flex:none;font:700 11px var(--font);
+               letter-spacing:.04em}
+.report .ficon.pdf{background:#2a1618;color:#f28b82;border:1px solid #4a2427}
+.report .ficon.xls{background:#112519;color:#6fd39b;border:1px solid #1e4430}
+.report h3{margin:0 0 4px;font-size:14px}
+.report p{margin:0 0 12px;color:var(--text-2);font-size:12.5px}
+.report ul{margin:0 0 14px;padding-left:16px;color:var(--muted);font-size:12px;line-height:1.7}
+.btn.busy{opacity:.6;pointer-events:none}
+
+/* toast */
+.toast{position:fixed;right:24px;bottom:24px;max-width:440px;background:#1d1416;border:1px solid #4a2427;color:#f5c2c2;
+       padding:12px 14px;border-radius:8px;font-size:13px;display:none;gap:10px;align-items:flex-start;z-index:50;
+       box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.toast.show{display:flex}
+</style>
+</head>
+<body>
+
+<!-- ícones (traço, estilo Lucide) -->
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-play" viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21 6 3"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1.5"/></symbol>
+  <symbol id="i-restart" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/></symbol>
+  <symbol id="i-resume" viewBox="0 0 24 24"><line x1="6" y1="4" x2="6" y2="20"/><polygon points="10 4 20 12 10 20 10 4"/></symbol>
+  <symbol id="i-zap" viewBox="0 0 24 24"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></symbol>
+  <symbol id="i-activity" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+  <symbol id="i-external" viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></symbol>
+  <symbol id="i-terminal" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></symbol>
+  <symbol id="i-server" viewBox="0 0 24 24"><rect width="20" height="8" x="2" y="2" rx="2"/><rect width="20" height="8" x="2" y="14" rx="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 2 10 5-10 5L2 7l10-5z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8M16 13H8M16 17H8"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></symbol>
+</svg>
+
+<aside>
+  <div class="brand">
+    <div class="brand-mark"><svg class="i"><use href="#i-shield"/></svg></div>
+    <div><b>Resilience Console</b><small>Chaos &amp; Auto-Recovery</small></div>
+  </div>
+  <nav id="nav">
+    <a data-view="overview" class="active"><svg class="i"><use href="#i-grid"/></svg>Visão geral</a>
+    <a data-view="analytics"><svg class="i"><use href="#i-chart"/></svg>Análises</a>
+    <a data-view="reports"><svg class="i"><use href="#i-file"/></svg>Relatórios</a>
+    <a data-view="observability"><svg class="i"><use href="#i-activity"/></svg>Observabilidade</a>
+    <a data-view="events"><svg class="i"><use href="#i-list"/></svg>Eventos<span class="count" id="ev-count"></span></a>
+  </nav>
+  <div class="nav-label">Plataformas</div>
+  <nav id="platforms"></nav>
+  <div class="aside-foot">
+    <div class="row"><span>Motor</span><span id="f-engine">–</span></div>
+    <div class="row"><span>Modo</span><span id="f-mode">–</span></div>
+    <div class="row"><span>Atualizado</span><span id="f-upd">–</span></div>
+  </div>
+</aside>
+
+<div class="main">
+  <header class="topbar">
+    <h1 id="title">Visão geral</h1>
+    <span class="status-chip" id="chip"><span class="dot"></span>–</span>
+    <span class="spacer"></span>
+    <label class="inline">Dry-run <button class="switch" id="dry" aria-label="Alternar dry-run"></button></label>
+    <button class="btn primary" id="toggle"></button>
+    <a class="btn" id="glink" target="_blank" rel="noopener"><svg class="i"><use href="#i-external"/></svg>Grafana</a>
+  </header>
+
+  <div class="content">
+    <section class="view active" id="v-overview">
+      <div class="kpis" id="kpis"></div>
+      <div class="charts three">
+        <div class="card"><div class="card-head"><h3>Tempo de recuperação</h3><span class="meta">por incidente · última hora</span></div>
+          <div id="ov-time"></div></div>
+        <div class="card"><div class="card-head"><h3>MTTR por alvo</h3><span class="meta">última hora</span></div>
+          <div id="ov-mttr"></div></div>
+      </div>
+      <div id="groups"></div>
+      <div class="section">
+        <div class="section-head"><h2>Eventos recentes</h2><span class="spacer"></span>
+          <a class="meta" style="cursor:pointer;color:var(--accent)" data-goto="events">Ver todos</a></div>
+        <div class="events" id="recent"></div>
+      </div>
+    </section>
+
+    <section class="view" id="v-analytics">
+      <div class="toolbar">
+        <div class="seg" id="an-range"></div>
+        <span class="meta" id="an-meta"></span>
+      </div>
+      <div class="kpis" id="an-kpis"></div>
+      <div class="charts">
+        <div class="card span2"><div class="card-head"><h3>Tempo de recuperação por incidente</h3><span class="meta">cada ponto é uma falha injetada</span></div>
+          <div id="an-time"></div></div>
+        <div class="card"><div class="card-head"><h3>MTTR por alvo</h3><span class="meta">média · passe o mouse para p95, mín e máx</span></div>
+          <div id="an-mttr"></div></div>
+        <div class="card"><div class="card-head"><h3>Disponibilidade por alvo</h3><span class="meta">descontado o tempo fora do ar</span></div>
+          <div id="an-avail"></div></div>
+        <div class="card span2"><div class="card-head"><h3>Falhas injetadas ao longo do tempo</h3><span class="meta">todos os alvos</span></div>
+          <div id="an-cols"></div></div>
+      </div>
+      <div class="section">
+        <div class="section-head"><h2>Estatísticas por alvo</h2></div>
+        <div class="table-wrap"><table class="auto">
+          <thead><tr><th>Alvo</th><th>Tipo</th><th class="num">Falhas</th><th class="num">Recuperadas</th><th class="num">Sem rec.</th>
+            <th class="num">MTTR</th><th class="num">p95</th><th class="num">Mín</th><th class="num">Máx</th><th class="num">Indisponível</th><th class="num">Disponibilidade</th></tr></thead>
+          <tbody id="an-table"></tbody></table></div>
+      </div>
+    </section>
+
+    <section class="view" id="v-reports">
+      <div class="toolbar"><span class="meta">Período do relatório</span><div class="seg" id="rp-range"></div></div>
+      <div class="report-grid">
+        <div class="card report"><div class="ficon pdf">PDF</div><div>
+          <h3>Relatório executivo</h3>
+          <p>Documento pronto para compartilhar com gestão e auditoria.</p>
+          <ul><li>Indicadores: disponibilidade, MTTR, taxa de sucesso</li><li>Gráficos de MTTR e de recuperação por incidente</li>
+            <li>Resumo por alvo com p95, mín e máx</li><li>Lista de incidentes</li></ul>
+          <button class="btn primary" data-report="pdf"><svg class="i"><use href="#i-download"/></svg>Baixar PDF</button></div></div>
+        <div class="card report"><div class="ficon xls">XLSX</div><div>
+          <h3>Planilha analítica</h3>
+          <p>Dados completos para análise, filtros e tabelas dinâmicas no Excel.</p>
+          <ul><li>Aba Resumo com indicadores e gráficos nativos</li><li>Aba Incidentes com filtro e dispersão por alvo</li>
+            <li>Aba Eventos com o log completo do motor</li><li>Datas e números em formato nativo do Excel</li></ul>
+          <button class="btn primary" data-report="xlsx"><svg class="i"><use href="#i-download"/></svg>Baixar Excel</button></div></div>
+      </div>
+      <div class="section">
+        <div class="section-head"><h2>Prévia do período</h2><span class="meta" id="rp-meta"></span></div>
+        <div class="kpis" id="rp-kpis"></div>
+      </div>
+    </section>
+
+    <section class="view" id="v-observability">
+      <div class="grafana"><iframe id="graf" title="Dashboard Grafana"></iframe></div>
+    </section>
+
+    <section class="view" id="v-events">
+      <div class="section-head">
+        <h2>Log de eventos</h2><span class="meta">últimos 100</span>
+        <div class="filters" id="filters">
+          <button data-l="all" class="on">Todos</button><button data-l="warn">Falhas</button>
+          <button data-l="ok">Recuperações</button><button data-l="error">Erros</button>
+        </div>
+      </div>
+      <div class="events" id="all-events"></div>
+    </section>
+  </div>
+</div>
+
+<div class="toast" id="toast"><svg class="i" style="color:var(--err);margin-top:2px"><use href="#i-alert"/></svg><span id="toast-msg"></span></div>
+
+<script src="/static/charts.js"></script>
+<script>
+const TYPES={docker:['Docker','i-box'],linux:['Linux','i-terminal'],vmware:['VMware vSphere','i-layers'],
+             hyperv:['Hyper-V','i-server'],windows:['Windows','i-server'],proxmox:['Proxmox','i-layers']};
+const STATE={running:['Rodando','var(--ok)'],paused:['Pausado','var(--paused)'],stopped:['Parado','var(--err)'],
+             restarting:['Reiniciando','var(--warn)'],recovering:['Recuperando','var(--warn)'],unknown:['Indisponível','var(--idle)']};
+const ACTIONS=[['start','i-play','Iniciar'],['stop','i-stop','Parar'],['restart','i-restart','Reiniciar'],
+               ['pause','i-pause','Pausar'],['resume','i-resume','Retomar']];
+const TITLES={overview:'Visão geral',analytics:'Análises',reports:'Relatórios',observability:'Observabilidade',events:'Eventos'};
+const RANGES=[['15m','15 min'],['1h','1 h'],['6h','6 h'],['24h','24 h'],['7d','7 dias'],['30d','30 dias']];
+let view='overview', anRange='1h', rpRange='24h', lastSig={};
+const ic=id=>`<svg class="i"><use href="#${id}"/></svg>`;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let S=null, filter='all', grafSet=false, toastT;
+
+function toast(m){const t=document.getElementById('toast');document.getElementById('toast-msg').textContent=m;
+  t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),5000)}
+
+async function post(url){
+  try{const r=await fetch(url,{method:'POST'});
+    if(!r.ok){const j=await r.json().catch(()=>({}));toast(j.detail||r.statusText)}}
+  catch(e){toast('Sem conexão com o controller')}
+  load();
+}
+
+function show(v){
+  document.querySelectorAll('.view').forEach(e=>e.classList.toggle('active',e.id==='v-'+v));
+  document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('active',a.dataset.view===v));
+  document.getElementById('title').textContent=TITLES[v];
+  view=v; lastSig={}; loadHistory();
+}
+
+/* ---------- histórico e gráficos ---------- */
+// cor segue a entidade: posição fixa do alvo no inventário, nunca o ranking
+function colorOf(name){const i=(S?.targets||[]).findIndex(t=>t.name===name);return Viz.SERIES[(i<0?0:i)%Viz.SERIES.length]}
+const pct=v=>v==null?'–':v.toFixed(v>=99.99?3:2).replace('.',',')+'%';
+
+function timeSeriesData(h){
+  return h.targets.map(t=>({name:t.name,color:colorOf(t.name),
+    points:h.incidents.filter(i=>i.target===t.name&&i.outcome==='recovered').map(i=>[i.t*1000,i.duration,i.origin])}));
+}
+function mttrItems(h){
+  return h.summary.map(s=>({label:s.target,value:s.mttr,color:colorOf(s.target),
+    detail:`<div class="tt-r"><span>MTTR</span><b>${Viz.fmtS(s.mttr)}</b></div><div class="tt-r"><span>p95</span><b>${Viz.fmtS(s.p95)}</b></div>
+      <div class="tt-r"><span>Mín / Máx</span><b>${Viz.fmtS(s.min)} / ${Viz.fmtS(s.max)}</b></div><div class="tt-r"><span>Incidentes</span><b>${s.recovered}</b></div>`}));
+}
+function bucketize(h){
+  const span=(h.until-h.since)*1000, n=30, size=span/n, start=h.since*1000;
+  const b=Array.from({length:n},(_,i)=>({t0:start+i*size,t1:start+(i+1)*size,count:0,ok:0}));
+  h.incidents.forEach(i=>{const k=Math.min(n-1,Math.floor((i.t*1000-start)/size));if(k>=0){b[k].count++;if(i.outcome==='recovered')b[k].ok++}});
+  return b;
+}
+function periodKpis(h){
+  const s=h.summary, inj=s.reduce((a,x)=>a+x.injections,0), rec=s.reduce((a,x)=>a+x.recovered,0), fail=s.reduce((a,x)=>a+x.failed,0);
+  const durs=h.incidents.filter(i=>i.outcome==='recovered').map(i=>i.duration);
+  const mttr=durs.length?durs.reduce((a,x)=>a+x,0)/durs.length:null;
+  const av=s.length?s.reduce((a,x)=>a+x.availability,0)/s.length:null;
+  const k=(l,v,sub)=>`<div class="kpi"><div class="label">${l}</div><div class="value">${v}</div><div class="sub">${sub}</div></div>`;
+  return k('Disponibilidade média',pct(av),'Média entre os alvos')
+       + k('MTTR',mttr==null?'–':Viz.fmtS(mttr).replace(' s','<small>s</small>'),'Tempo médio de recuperação')
+       + k('Falhas injetadas',inj,`${rec} recuperadas`)
+       + k('Taxa de sucesso',inj?(100*rec/inj).toFixed(1).replace('.',',')+'%':'–',fail?`<span style="color:var(--err)">${fail} sem recuperação</span>`:'Nenhuma falha pendente');
+}
+function draw(id,sig,fn){if(lastSig[id]===sig)return;lastSig[id]=sig;fn(document.getElementById(id))}
+
+async function loadHistory(){
+  if(!S) return;
+  try{
+    if(view==='overview'){
+      const h=await (await fetch('/api/history?range=1h')).json(), sig=JSON.stringify([h.incidents,h.summary.map(s=>s.mttr)]);
+      draw('ov-time',sig,el=>Viz.timeSeries(el,timeSeriesData(h),{height:220,empty:'Nenhuma falha na última hora. Injete uma falha ou retome o caos.'}));
+      draw('ov-mttr',sig,el=>Viz.hbars(el,mttrItems(h),{fmt:Viz.fmtS,tick:v=>Viz.fmtS(v).replace(',00','')}));
+    } else if(view==='analytics'){
+      const h=await (await fetch('/api/history?range='+anRange)).json(), sig=anRange+JSON.stringify([h.incidents,h.summary]);
+      document.getElementById('an-meta').textContent=`${h.label} · ${new Date(h.since*1000).toLocaleString('pt-BR')} – ${new Date(h.until*1000).toLocaleString('pt-BR')}`;
+      if(lastSig.an===sig) return; lastSig.an=sig;
+      document.getElementById('an-kpis').innerHTML=periodKpis(h);
+      Viz.timeSeries(document.getElementById('an-time'),timeSeriesData(h),{height:260});
+      Viz.hbars(document.getElementById('an-mttr'),mttrItems(h),{fmt:Viz.fmtS,tick:v=>Viz.fmtS(v).replace(',00','')});
+      Viz.hbars(document.getElementById('an-avail'),h.summary.map(s=>({label:s.target,value:s.availability,color:colorOf(s.target),
+        detail:`<div class="tt-r"><span>Disponibilidade</span><b>${pct(s.availability)}</b></div><div class="tt-r"><span>Fora do ar</span><b>${s.downtime}s</b></div>`})),
+        {max:100,fmt:pct,tick:v=>v+'%'});
+      Viz.columns(document.getElementById('an-cols'),bucketize(h),{color:Viz.SERIES[0]});
+      const f=v=>v==null?'<span class="muted">–</span>':Viz.fmtS(v);
+      document.getElementById('an-table').innerHTML=h.summary.map(s=>`<tr>
+        <td class="name"><b><span class="dot" style="display:inline-block;margin-right:8px;background:${colorOf(s.target)}"></span>${esc(s.target)}</b></td>
+        <td>${esc(s.type)}</td><td class="num">${s.injections}</td><td class="num">${s.recovered}</td>
+        <td class="num">${s.failed?`<span class="fail">${s.failed}</span>`:0}</td><td class="num">${f(s.mttr)}</td><td class="num">${f(s.p95)}</td>
+        <td class="num">${f(s.min)}</td><td class="num">${f(s.max)}</td><td class="num">${s.downtime}s</td><td class="num">${pct(s.availability)}</td></tr>`).join('');
+    } else if(view==='reports'){
+      const h=await (await fetch('/api/history?range='+rpRange)).json();
+      document.getElementById('rp-meta').textContent=`${h.label} · ${h.incidents.length} incidentes`;
+      document.getElementById('rp-kpis').innerHTML=periodKpis(h);
+    }
+  }catch(e){}
+}
+function seg(id,cur){document.getElementById(id).innerHTML=RANGES.map(([k,l])=>`<button data-range="${k}" class="${k===cur?'on':''}">${l}</button>`).join('')}
+async function download(fmt,btn){
+  btn.classList.add('busy');
+  try{
+    const r=await fetch(`/api/report.${fmt}?range=${rpRange}`);
+    if(!r.ok) throw new Error((await r.json().catch(()=>({}))).detail||r.statusText);
+    const blob=await r.blob(), a=document.createElement('a');
+    const name=(r.headers.get('Content-Disposition')||'').match(/filename="([^"]+)"/)?.[1]||`relatorio.${fmt}`;
+    a.href=URL.createObjectURL(blob); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+  }catch(e){toast('Falha ao gerar relatório: '+e.message)}
+  btn.classList.remove('busy');
+}
+
+function kpis(ts){
+  const healthy=ts.filter(t=>t.healthy).length;
+  const inj=ts.reduce((a,t)=>a+t.injections,0);
+  const fails=ts.reduce((a,t)=>a+t.failures,0);
+  const withRec=ts.filter(t=>t.avg_recovery!=null);
+  const mttr=withRec.length?(withRec.reduce((a,t)=>a+t.avg_recovery,0)/withRec.length).toFixed(2):null;
+  const k=(l,v,u,s)=>`<div class="kpi"><div class="label">${l}</div><div class="value">${v}${u?`<small>${u}</small>`:''}</div><div class="sub">${s}</div></div>`;
+  return k('Alvos saudáveis',`${healthy}<small>/ ${ts.length}</small>`,'',healthy===ts.length?'Todos respondendo':`${ts.length-healthy} sem resposta`)
+       + k('Falhas injetadas',inj,'','Desde o início do motor')
+       + k('MTTR médio',mttr??'–',mttr?'s':'','Média entre os alvos')
+       + k('Sem recuperação',`<span style="color:${fails?'var(--err)':'inherit'}">${fails}</span>`,'',fails?'Verifique o auto-restart':'Nenhuma falha pendente');
+}
+
+function row(t){
+  const st=t.phase==='recovering'?'recovering':t.status;
+  const [sl,sc]=STATE[st]||STATE.unknown;
+  const n=encodeURIComponent(t.name);
+  const dis={start:t.status==='running'||t.status==='paused',stop:t.status==='stopped',
+             pause:t.status!=='running',resume:t.status!=='paused',restart:t.status==='paused'};
+  const acts=ACTIONS.filter(([a])=>t.actions.includes(a)).map(([a,i,l])=>
+    `<button class="icon-btn" title="${l}" aria-label="${l}" data-act="${a}" data-t="${n}" ${dis[a]?'disabled':''}>${ic(i)}</button>`).join('');
+  const sw=(on,a,b,label)=>`<button class="switch ${on?'on':''}" aria-label="${label}" data-act="${on?b:a}" data-t="${n}"></button>`;
+  const fmt=v=>v!=null?`${v}s`:'<span class="muted">–</span>';
+  return `<tr>
+    <td class="name"><b>${esc(t.name)}</b><small>${esc(t.type)}</small></td>
+    <td><span class="state"><span class="dot" style="background:${sc}"></span>${sl}</span></td>
+    <td><span class="health ${t.healthy?'ok':'bad'}">${t.healthy?'Saudável':'Sem resposta'}</span></td>
+    <td>${sw(t.auto_restart,'auto_restart_on','auto_restart_off','Reinício automático')}${t.native_auto_restart?'':'<span class="tag" title="A plataforma não religa VMs sozinha; o motor atua como watchdog">watchdog</span>'}</td>
+    <td>${sw(t.chaos,'chaos_on','chaos_off','Caos neste alvo')}</td>
+    <td class="num">${t.injections}${t.failures?` <span class="fail" title="Sem recuperação">· ${t.failures}</span>`:''}</td>
+    <td class="num">${fmt(t.last_recovery)}</td>
+    <td class="num">${fmt(t.avg_recovery)}</td>
+    <td class="num">${t.next_attack_in!=null?t.next_attack_in+'s':'<span class="muted">–</span>'}</td>
+    <td><div class="actions">${acts}<span class="sep"></span>
+      <button class="inject" data-act="kill" data-t="${n}" ${t.status!=='running'?'disabled':''} title="Derruba o alvo de forma abrupta">${ic('i-zap')}Injetar falha</button></div></td>
+  </tr>`;
+}
+
+function group(type,ts){
+  const [label,icon]=TYPES[type]||[type,'i-server'];
+  const up=ts.filter(t=>t.healthy).length;
+  return `<div class="section" id="g-${type}">
+    <div class="section-head">${ic(icon)}<h2>${label}</h2><span class="meta">${up} de ${ts.length} saudáveis</span></div>
+    <div class="table-wrap"><table>
+      <colgroup><col style="width:17%"><col style="width:10%"><col style="width:9%"><col style="width:12%"><col style="width:6%">
+        <col style="width:6%"><col style="width:8%"><col style="width:6%"><col style="width:7%"><col style="width:19%"></colgroup>
+      <thead><tr><th>Alvo</th><th>Estado</th><th>Saúde</th><th>Reinício automático</th><th>Caos</th>
+        <th class="num">Falhas</th><th class="num">Última rec.</th><th class="num">MTTR</th><th class="num">Próximo</th><th style="text-align:right">Ações</th></tr></thead>
+      <tbody>${ts.map(row).join('')}</tbody></table></div></div>`;
+}
+
+function events(list){
+  if(!list.length) return '<div class="empty">Nenhum evento</div>';
+  return list.map(l=>`<div class="ev"><time>${esc(l.ts)}</time><span class="dot lvl-${esc(l.level||'info')}"></span>
+    <span class="src">${esc(l.target)}</span><span>${esc(l.msg)}</span></div>`).join('');
+}
+
+async function load(){
+  try{S=await (await fetch('/api/state')).json()}catch(e){return}
+  const ts=S.targets, by={};
+  ts.forEach(t=>(by[t.type]??=[]).push(t));
+
+  document.getElementById('chip').innerHTML=S.running
+    ?'<span class="dot live"></span>Caos ativo':'<span class="dot"></span>Caos pausado';
+  const tg=document.getElementById('toggle');
+  tg.className='btn '+(S.running?'warn':'primary');
+  tg.innerHTML=S.running?ic('i-pause')+'Pausar caos':ic('i-play')+'Retomar caos';
+  document.getElementById('dry').classList.toggle('on',S.dry_run);
+  document.getElementById('f-engine').textContent=S.running?'Ativo':'Pausado';
+  document.getElementById('f-mode').textContent=S.dry_run?'Dry-run':'Real';
+  document.getElementById('f-upd').textContent=new Date().toLocaleTimeString('pt-BR');
+
+  document.getElementById('kpis').innerHTML=kpis(ts);
+  document.getElementById('groups').innerHTML=Object.entries(by).map(([k,v])=>group(k,v)).join('');
+  document.getElementById('platforms').innerHTML=Object.entries(by).map(([k,v])=>{
+    const [l,i]=TYPES[k]||[k,'i-server'];
+    return `<a data-goto-group="${k}">${ic(i)}${l}<span class="count">${v.filter(t=>t.healthy).length}/${v.length}</span></a>`}).join('');
+
+  document.getElementById('recent').innerHTML=events(S.logs.slice(0,8));
+  document.getElementById('all-events').innerHTML=events(S.logs.filter(l=>filter==='all'||l.level===filter));
+  document.getElementById('ev-count').textContent=S.logs.length||'';
+
+  if(!grafSet){
+    const base=S.grafana_url.replace(/\/$/,'');
+    document.getElementById('graf').src=`${base}/d/chaos-overview/chaos-auto-recovery?orgId=1&kiosk&refresh=5s&from=now-15m&to=now&theme=dark`;
+    document.getElementById('glink').href=`${base}/d/chaos-overview/chaos-auto-recovery`;
+    grafSet=true;
+  }
+}
+
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-act]');
+  if(b&&!b.disabled){post(`/api/targets/${b.dataset.t}/${b.dataset.act}`);return}
+  const v=e.target.closest('[data-view]'); if(v){show(v.dataset.view);return}
+  const g=e.target.closest('[data-goto]'); if(g){show(g.dataset.goto);return}
+  const p=e.target.closest('[data-goto-group]');
+  if(p){show('overview');document.getElementById('g-'+p.dataset.gotoGroup)?.scrollIntoView({behavior:'smooth'});return}
+  const rg=e.target.closest('[data-range]');
+  if(rg){const box=rg.parentElement.id;if(box==='an-range'){anRange=rg.dataset.range;seg('an-range',anRange)}else{rpRange=rg.dataset.range;seg('rp-range',rpRange)}
+    lastSig={};loadHistory();return}
+  const rp=e.target.closest('[data-report]'); if(rp){download(rp.dataset.report,rp);return}
+  const f=e.target.closest('#filters button');
+  if(f){filter=f.dataset.l;document.querySelectorAll('#filters button').forEach(x=>x.classList.toggle('on',x===f));load()}
+});
+document.getElementById('toggle').onclick=()=>post('/api/chaos/'+(S?.running?'pause':'start'));
+document.getElementById('dry').onclick=()=>post('/api/dry-run/'+(S?.dry_run?'off':'on'));
+seg('an-range',anRange); seg('rp-range',rpRange);
+load().then(loadHistory); setInterval(load,2000); setInterval(loadHistory,5000);
+addEventListener('resize',()=>{lastSig={};loadHistory()});
+</script>
+</body>
+</html>
